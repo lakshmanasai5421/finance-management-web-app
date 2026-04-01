@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spendex — Expense Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet" />
+  <style>
+    /* ── Design Tokens ─────────────────────────────────────────────────────── */
+    :root {
+      --bg:          #0a0b0f;
+      --surface:     #111318;
+      --surface2:    #181b22;
+      --border:      #1f2330;
+      --border2:     #272c3a;
+      --text:        #e8eaf2;
+      --muted:       #5a6070;
+      --accent:      #5b6af7;
+      --accent-glow: rgba(91,106,247,0.25);
+      --green:       #23d18b;
+      --red:         #f76b6b;
+      --amber:       #f7b96b;
+      --font-head:   'Syne', sans-serif;
+      --font-mono:   'DM Mono', monospace;
+      --radius:      12px;
+      --radius-lg:   20px;
+      --shadow:      0 8px 32px rgba(0,0,0,0.5);
+      --transition:  0.2s cubic-bezier(0.4,0,0.2,1);
+    }
+
+    /* ── Reset ─────────────────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 14px;
+      line-height: 1.6;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Noise texture overlay ─────────────────────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none; z-index: 0; opacity: 0.6;
+    }
+
+    /* ── Accent blob ───────────────────────────────────────────────────────── */
+    body::after {
+      content: '';
+      position: fixed; top: -30vh; right: -20vw;
+      width: 70vw; height: 70vh;
+      background: radial-gradient(ellipse at center, rgba(91,106,247,0.12) 0%, transparent 70%);
+      pointer-events: none; z-index: 0;
+    }
+
+    /* ── Login Screen ──────────────────────────────────────────────────────── */
+    #login-screen {
+      position: fixed; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--bg); z-index: 100;
+      transition: opacity 0.4s, visibility 0.4s;
+    }
+    #login-screen.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+
+    .login-card {
+      width: 100%; max-width: 400px;
+      background: var(--surface);
+      border: 1px solid var(--border2);
+      border-radius: var(--radius-lg);
+      padding: 48px 40px;
+      box-shadow: var(--shadow), 0 0 80px rgba(91,106,247,0.08);
+      position: relative; z-index: 1;
+      animation: fadeUp 0.5s ease both;
+    }
+    .login-logo {
+      font-family: var(--font-head);
+      font-size: 28px; font-weight: 800;
+      color: var(--text);
+      margin-bottom: 6px;
+      letter-spacing: -0.5px;
+    }
+    .login-logo span { color: var(--accent); }
+    .login-sub { color: var(--muted); font-size: 13px; margin-bottom: 36px; }
+
+    /* ── Main App ──────────────────────────────────────────────────────────── */
+    #app { position: relative; z-index: 1; display: none; }
+    #app.visible { display: block; }
+
+    /* ── Header ────────────────────────────────────────────────────────────── */
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 20px 32px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(10,11,15,0.85);
+      backdrop-filter: blur(12px);
+      position: sticky; top: 0; z-index: 50;
+    }
+    .logo {
+      font-family: var(--font-head);
+      font-size: 22px; font-weight: 800;
+      letter-spacing: -0.5px;
+    }
+    .logo span { color: var(--accent); }
+    .header-right { display: flex; align-items: center; gap: 16px; }
+    .user-badge {
+      font-size: 12px; color: var(--muted);
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 6px 14px;
+    }
+    .user-badge strong { color: var(--text); }
+
+    /* ── Layout ────────────────────────────────────────────────────────────── */
+    main {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 32px 24px 80px;
+    }
+
+    /* ── Section Title ─────────────────────────────────────────────────────── */
+    .section-title {
+      font-family: var(--font-head);
+      font-size: 11px; font-weight: 700;
+      letter-spacing: 2px; text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    /* ── Insights Grid ─────────────────────────────────────────────────────── */
+    .insights-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+    .insight-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      position: relative; overflow: hidden;
+      animation: fadeUp 0.4s ease both;
+      transition: border-color var(--transition), transform var(--transition);
+    }
+    .insight-card:hover {
+      border-color: var(--border2);
+      transform: translateY(-2px);
+    }
+    .insight-card::before {
+      content: '';
+      position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: var(--accent);
+      opacity: 0.6;
+    }
+    .insight-card.green::before { background: var(--green); }
+    .insight-card.red::before   { background: var(--red); }
+    .insight-card.amber::before { background: var(--amber); }
+    .insight-label {
+      font-size: 11px; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 1.2px;
+      margin-bottom: 8px;
+    }
+    .insight-value {
+      font-family: var(--font-head);
+      font-size: 26px; font-weight: 700;
+      line-height: 1;
+      color: var(--text);
+    }
+    .insight-value.green { color: var(--green); }
+    .insight-value.red   { color: var(--red); }
+    .insight-sub { font-size: 11px; color: var(--muted); margin-top: 6px; }
+
+    /* ── Status Badge ──────────────────────────────────────────────────────── */
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11px; font-weight: 600; letter-spacing: 1px;
+      text-transform: uppercase;
+      padding: 4px 12px;
+      border-radius: 20px;
+      margin-top: 8px;
+    }
+    .status-pill.safe        { background: rgba(35,209,139,0.12); color: var(--green); }
+    .status-pill.overspending { background: rgba(247,107,107,0.12); color: var(--red); }
+    .status-pill::before {
+      content: ''; width: 6px; height: 6px;
+      border-radius: 50%; background: currentColor;
+    }
+
+    /* ── Two-column layout ─────────────────────────────────────────────────── */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1.6fr;
+      gap: 24px;
+      align-items: start;
+    }
+    @media (max-width: 768px) {
+      .two-col { grid-template-columns: 1fr; }
+      header { padding: 16px 20px; }
+      main { padding: 20px 16px 80px; }
+      .insight-value { font-size: 22px; }
+    }
+
+    /* ── Card ──────────────────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+    }
+    .card-title {
+      font-family: var(--font-head);
+      font-size: 16px; font-weight: 700;
+      margin-bottom: 24px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .card-title .icon {
+      width: 28px; height: 28px;
+      background: var(--accent-glow);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px;
+    }
+
+    /* ── Form ──────────────────────────────────────────────────────────────── */
+    .form-group { margin-bottom: 18px; }
+    label {
+      display: block;
+      font-size: 11px; font-weight: 500;
+      letter-spacing: 1px; text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    input, select {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border2);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 14px;
+      padding: 12px 16px;
+      outline: none;
+      transition: border-color var(--transition), box-shadow var(--transition);
+      -webkit-appearance: none;
+    }
+    input:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.5);
+    }
+    select option { background: var(--surface2); }
+
+    /* ── Button ────────────────────────────────────────────────────────────── */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      gap: 8px;
+      font-family: var(--font-head);
+      font-size: 14px; font-weight: 700;
+      letter-spacing: 0.5px;
+      padding: 13px 28px;
+      border: none; border-radius: var(--radius);
+      cursor: pointer;
+      transition: all var(--transition);
+      width: 100%;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 4px 20px rgba(91,106,247,0.35);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: #6b7af9;
+      transform: translateY(-1px);
+      box-shadow: 0 6px 28px rgba(91,106,247,0.5);
+    }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+    .btn-ghost {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border2);
+      font-size: 13px; padding: 8px 20px; width: auto;
+    }
+    .btn-ghost:hover { border-color: var(--muted); color: var(--text); }
+
+    /* ── Toast ─────────────────────────────────────────────────────────────── */
+    #toast {
+      position: fixed; bottom: 28px; right: 28px;
+      padding: 14px 22px;
+      border-radius: var(--radius);
+      font-size: 13px; font-weight: 500;
+      max-width: 340px;
+      transform: translateY(20px); opacity: 0;
+      transition: all 0.3s ease;
+      pointer-events: none; z-index: 999;
+    }
+    #toast.show { transform: translateY(0); opacity: 1; pointer-events: auto; }
+    #toast.success { background: rgba(35,209,139,0.15); border: 1px solid rgba(35,209,139,0.35); color: var(--green); }
+    #toast.error   { background: rgba(247,107,107,0.15); border: 1px solid rgba(247,107,107,0.35); color: var(--red); }
+
+    /* ── Expense List ──────────────────────────────────────────────────────── */
+    .expense-list { display: flex; flex-direction: column; gap: 10px; }
+    .expense-item {
+      display: flex; align-items: center; gap: 14px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      animation: fadeUp 0.3s ease both;
+      transition: border-color var(--transition);
+    }
+    .expense-item:hover { border-color: var(--border2); }
+    .expense-category-dot {
+      width: 36px; height: 36px; flex-shrink: 0;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border2);
+    }
+    .expense-info { flex: 1; min-width: 0; }
+    .expense-cat {
+      font-family: var(--font-head);
+      font-size: 14px; font-weight: 600;
+      text-transform: capitalize;
+    }
+    .expense-desc { font-size: 12px; color: var(--muted); }
+    .expense-meta { text-align: right; flex-shrink: 0; }
+    .expense-amount {
+      font-family: var(--font-head);
+      font-size: 16px; font-weight: 700;
+      color: var(--text);
+    }
+    .expense-date { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .delete-btn {
+      background: none; border: none; cursor: pointer;
+      color: var(--muted); font-size: 16px;
+      padding: 4px; border-radius: 6px;
+      transition: color var(--transition), background var(--transition);
+      flex-shrink: 0;
+    }
+    .delete-btn:hover { color: var(--red); background: rgba(247,107,107,0.1); }
+
+    /* ── Empty state ───────────────────────────────────────────────────────── */
+    .empty-state {
+      text-align: center; padding: 48px 24px;
+      color: var(--muted);
+    }
+    .empty-state .emoji { font-size: 36px; display: block; margin-bottom: 12px; }
+
+    /* ── Skeleton loader ───────────────────────────────────────────────────── */
+    .skeleton {
+      background: linear-gradient(90deg, var(--surface2) 25%, var(--surface) 50%, var(--surface2) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+      border-radius: 8px;
+      height: 56px;
+    }
+    @keyframes shimmer { to { background-position: -200% 0; } }
+
+    /* ── Progress bar ──────────────────────────────────────────────────────── */
+    .progress-wrap {
+      background: var(--surface2);
+      border-radius: 4px; height: 6px;
+      margin-top: 10px; overflow: hidden;
+    }
+    .progress-bar {
+      height: 100%; border-radius: 4px;
+      background: var(--green);
+      transition: width 0.8s cubic-bezier(0.4,0,0.2,1);
+    }
+    .progress-bar.danger { background: var(--red); }
+    .progress-bar.warning { background: var(--amber); }
+
+    /* ── Category breakdown ─────────────────────────────────────────────────── */
+    .cat-row {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .cat-name { font-size: 13px; text-transform: capitalize; }
+    .cat-amount {
+      font-family: var(--font-head); font-weight: 700;
+      font-size: 14px; color: var(--text);
+    }
+
+    /* ── Animations ────────────────────────────────────────────────────────── */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── LOGIN SCREEN ───────────────────────────────────────────────────────── -->
+<div id="login-screen">
+  <div class="login-card">
+    <div class="login-logo">Spend<span>ex</span></div>
+    <p class="login-sub">Sign in to your financial dashboard</p>
+
+    <div class="form-group">
+      <label for="l-user">Username</label>
+      <input id="l-user" type="text" placeholder="admin" autocomplete="username" />
+    </div>
+    <div class="form-group">
+      <label for="l-pass">Password</label>
+      <input id="l-pass" type="password" placeholder="••••••••" autocomplete="current-password" />
+    </div>
+    <button class="btn btn-primary" id="login-btn" onclick="handleLogin()">Sign In</button>
+    <p style="color:var(--muted);font-size:11px;margin-top:16px;text-align:center;">
+      Demo: admin / admin123
+    </p>
+  </div>
+</div>
+
+<!-- ── MAIN APP ───────────────────────────────────────────────────────────── -->
+<div id="app">
+  <header>
+    <div class="logo">Spend<span>ex</span></div>
+    <div class="header-right">
+      <div class="user-badge">Signed in as <strong id="username-display">—</strong></div>
+      <button class="btn btn-ghost" onclick="logout()">Sign Out</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Insights -->
+    <div class="section-title">📊 Monthly Overview</div>
+    <div class="insights-grid" id="insights-grid">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+
+    <!-- Two-column section -->
+    <div class="two-col">
+      <!-- Add Expense Form -->
+      <div class="card" style="animation: fadeUp 0.4s ease 0.1s both;">
+        <div class="card-title">
+          <span class="icon">➕</span>
+          Add Expense
+        </div>
+        <div class="form-group">
+          <label for="f-amount">Amount (₹)</label>
+          <input id="f-amount" type="number" min="0.01" step="0.01" placeholder="0.00" />
+        </div>
+        <div class="form-group">
+          <label for="f-category">Category</label>
+          <select id="f-category">
+            <option value="">Select category…</option>
+            <option value="food">🍔 Food</option>
+            <option value="transport">🚗 Transport</option>
+            <option value="shopping">🛍️ Shopping</option>
+            <option value="utilities">💡 Utilities</option>
+            <option value="entertainment">🎬 Entertainment</option>
+            <option value="health">🏥 Health</option>
+            <option value="education">📚 Education</option>
+            <option value="travel">✈️ Travel</option>
+            <option value="rent">🏠 Rent</option>
+            <option value="other">📦 Other</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="f-date">Date</label>
+          <input id="f-date" type="date" />
+        </div>
+        <div class="form-group">
+          <label for="f-desc">Description <span style="color:var(--muted)">(optional)</span></label>
+          <input id="f-desc" type="text" placeholder="What was this for?" />
+        </div>
+        <button class="btn btn-primary" id="submit-btn" onclick="submitExpense()">
+          <span id="submit-label">Add Expense</span>
+        </button>
+      </div>
+
+      <!-- Expense List -->
+      <div>
+        <div class="card" style="animation: fadeUp 0.4s ease 0.15s both;">
+          <div class="card-title" style="justify-content:space-between;">
+            <span><span class="icon" style="display:inline-flex">📋</span>&nbsp; Recent Expenses</span>
+            <span id="expense-count" style="font-family:var(--font-mono);font-size:12px;color:var(--muted);font-weight:400;"></span>
+          </div>
+          <div id="expense-list" class="expense-list">
+            <div class="skeleton"></div>
+            <div class="skeleton"></div>
+            <div class="skeleton"></div>
+          </div>
+        </div>
+
+        <!-- Category Breakdown (appended below list card) -->
+        <div class="card" id="cat-breakdown" style="margin-top:20px;animation:fadeUp 0.4s ease 0.2s both;display:none;">
+          <div class="card-title"><span class="icon">🗂️</span> By Category</div>
+          <div id="cat-rows"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+let TOKEN    = localStorage.getItem('spendex_token') || null;
+let USERNAME = localStorage.getItem('spendex_user')  || null;
+
+// ── Bootstrap ──────────────────────────────────────────────────────────────
+(function init() {
+  // Set today's date as default
+  document.getElementById('f-date').value = new Date().toISOString().split('T')[0];
+
+  if (TOKEN) {
+    showApp();
+    loadAll();
+  }
+
+  // Allow enter key in login form
+  ['l-user','l-pass'].forEach(id =>
+    document.getElementById(id).addEventListener('keydown', e => {
+      if (e.key === 'Enter') handleLogin();
+    })
+  );
+})();
+
+// ── Auth ───────────────────────────────────────────────────────────────────
+async function handleLogin() {
+  const btn      = document.getElementById('login-btn');
+  const username = document.getElementById('l-user').value.trim();
+  const password = document.getElementById('l-pass').value;
+
+  if (!username || !password) { toast('Please enter credentials', 'error'); return; }
+
+  btn.disabled = true; btn.textContent = 'Signing in…';
+
+  try {
+    const res  = await fetch('/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Login failed');
+
+    TOKEN    = data.token;
+    USERNAME = username;
+    localStorage.setItem('spendex_token', TOKEN);
+    localStorage.setItem('spendex_user',  USERNAME);
+
+    showApp();
+    loadAll();
+    toast('Welcome back, ' + USERNAME + '!', 'success');
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Sign In';
+  }
+}
+
+function logout() {
+  TOKEN = USERNAME = null;
+  localStorage.removeItem('spendex_token');
+  localStorage.removeItem('spendex_user');
+  document.getElementById('app').classList.remove('visible');
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('login-screen').classList.remove('hidden');
+  document.getElementById('l-pass').value = '';
+}
+
+function showApp() {
+  document.getElementById('login-screen').classList.add('hidden');
+  const app = document.getElementById('app');
+  app.style.display = 'block';
+  setTimeout(() => app.classList.add('visible'), 10);
+  document.getElementById('username-display').textContent = USERNAME;
+}
+
+// ── API helpers ────────────────────────────────────────────────────────────
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    ...opts,
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + TOKEN,
+      ...(opts.headers || {}),
+    },
+  });
+  if (res.status === 401) { logout(); throw new Error('Session expired'); }
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+// ── Load everything ────────────────────────────────────────────────────────
+function loadAll() {
+  loadInsights();
+  loadExpenses();
+}
+
+// ── Insights ───────────────────────────────────────────────────────────────
+async function loadInsights() {
+  try {
+    const d   = await api('/expenses/insights');
+    const pct = Math.min((d.totalSpending / d.budget) * 100, 100);
+    const barClass = pct >= 100 ? 'danger' : pct >= 75 ? 'warning' : '';
+
+    document.getElementById('insights-grid').innerHTML = `
+      <div class="insight-card">
+        <div class="insight-label">Budget</div>
+        <div class="insight-value">₹${fmt(d.budget)}</div>
+        <div class="insight-sub">${d.month}</div>
+      </div>
+      <div class="insight-card ${d.status === 'safe' ? 'green' : 'red'}">
+        <div class="insight-label">Spent</div>
+        <div class="insight-value ${d.status === 'safe' ? 'green' : 'red'}">₹${fmt(d.totalSpending)}</div>
+        <div class="progress-wrap"><div class="progress-bar ${barClass}" style="width:${pct}%"></div></div>
+        <div class="insight-sub">${pct.toFixed(1)}% of budget</div>
+      </div>
+      <div class="insight-card ${d.remaining >= 0 ? 'green' : 'red'}">
+        <div class="insight-label">Remaining</div>
+        <div class="insight-value ${d.remaining >= 0 ? 'green' : 'red'}">₹${fmt(Math.abs(d.remaining))}</div>
+        <div class="insight-sub">${d.remaining < 0 ? 'Over budget' : 'Available'}</div>
+      </div>
+      <div class="insight-card">
+        <div class="insight-label">Daily Avg</div>
+        <div class="insight-value">₹${fmt(d.dailyAverage)}</div>
+        <div class="insight-sub">${d.expenseCount} expense${d.expenseCount !== 1 ? 's' : ''} logged</div>
+      </div>
+      <div class="insight-card">
+        <div class="insight-label">Status</div>
+        <div class="insight-value" style="font-size:16px;margin-top:4px;">
+          <span class="status-pill ${d.status}">${d.status}</span>
+        </div>
+        <div class="insight-sub">${d.daysLeft} days left • Proj ₹${fmt(d.projectedSpend)}</div>
+      </div>
+    `;
+
+    // Category breakdown
+    const cats = Object.entries(d.byCategory).sort((a,b) => b[1]-a[1]);
+    if (cats.length > 0) {
+      const max = cats[0][1];
+      document.getElementById('cat-rows').innerHTML = cats.map(([cat, amt]) => `
+        <div class="cat-row">
+          <div>
+            <div class="cat-name">${catIcon(cat)} ${cat}</div>
+            <div class="progress-wrap" style="width:160px">
+              <div class="progress-bar" style="width:${(amt/max*100).toFixed(1)}%"></div>
+            </div>
+          </div>
+          <div class="cat-amount">₹${fmt(amt)}</div>
+        </div>
+      `).join('');
+      document.getElementById('cat-breakdown').style.display = 'block';
+    }
+  } catch (err) {
+    console.error('Insights error:', err);
+  }
+}
+
+// ── Expenses ───────────────────────────────────────────────────────────────
+async function loadExpenses() {
+  const listEl = document.getElementById('expense-list');
+  try {
+    const data = await api('/expenses');
+    const { expenses } = data;
+
+    document.getElementById('expense-count').textContent =
+      expenses.length + ' record' + (expenses.length !== 1 ? 's' : '');
+
+    if (expenses.length === 0) {
+      listEl.innerHTML = `
+        <div class="empty-state">
+          <span class="emoji">💸</span>
+          No expenses yet. Add your first one!
+        </div>`;
+      return;
+    }
+
+    listEl.innerHTML = expenses.map(e => `
+      <div class="expense-item" id="item-${e.id}">
+        <div class="expense-category-dot">${catIcon(e.category)}</div>
+        <div class="expense-info">
+          <div class="expense-cat">${e.category}</div>
+          <div class="expense-desc">${e.description || '—'}</div>
+        </div>
+        <div class="expense-meta">
+          <div class="expense-amount">₹${fmt(e.amount)}</div>
+          <div class="expense-date">${formatDate(e.date)}</div>
+        </div>
+        <button class="delete-btn" onclick="deleteExpense('${e.id}','${e.category}')" title="Delete">✕</button>
+      </div>
+    `).join('');
+  } catch (err) {
+    listEl.innerHTML = `<div class="empty-state"><span class="emoji">⚠️</span>${err.message}</div>`;
+  }
+}
+
+// ── Submit Expense ─────────────────────────────────────────────────────────
+async function submitExpense() {
+  const btn    = document.getElementById('submit-btn');
+  const label  = document.getElementById('submit-label');
+  const amount = document.getElementById('f-amount').value;
+  const cat    = document.getElementById('f-category').value;
+  const date   = document.getElementById('f-date').value;
+  const desc   = document.getElementById('f-desc').value;
+
+  if (!amount || !cat || !date) {
+    toast('Amount, category, and date are required', 'error'); return;
+  }
+
+  btn.disabled = true; label.textContent = 'Saving…';
+
+  try {
+    await api('/expenses', {
+      method: 'POST',
+      body: JSON.stringify({ amount, category: cat, date, description: desc }),
+    });
+    toast('Expense added!', 'success');
+    document.getElementById('f-amount').value = '';
+    document.getElementById('f-category').value = '';
+    document.getElementById('f-desc').value = '';
+    document.getElementById('f-date').value = new Date().toISOString().split('T')[0];
+    loadAll();
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    btn.disabled = false; label.textContent = 'Add Expense';
+  }
+}
+
+// ── Delete Expense ─────────────────────────────────────────────────────────
+async function deleteExpense(id, category) {
+  const el = document.getElementById('item-' + id);
+  if (el) { el.style.opacity = '0.4'; el.style.pointerEvents = 'none'; }
+
+  try {
+    await api(`/expenses/${id}?category=${encodeURIComponent(category)}`, { method: 'DELETE' });
+    toast('Expense removed', 'success');
+    loadAll();
+  } catch (err) {
+    toast(err.message, 'error');
+    if (el) { el.style.opacity = '1'; el.style.pointerEvents = 'auto'; }
+  }
+}
+
+// ── Utilities ──────────────────────────────────────────────────────────────
+function fmt(n) {
+  return Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+}
+function formatDate(s) {
+  if (!s) return '—';
+  return new Date(s + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+function catIcon(cat) {
+  const map = {
+    food:'🍔', transport:'🚗', shopping:'🛍️', utilities:'💡',
+    entertainment:'🎬', health:'🏥', education:'📚',
+    travel:'✈️', rent:'🏠', other:'📦'
+  };
+  return map[cat] || '💰';
+}
+
+let toastTimer;
+function toast(msg, type = 'success') {
+  const el = document.getElementById('toast');
+  el.className = `show ${type}`;
+  el.textContent = (type === 'success' ? '✓ ' : '✕ ') + msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = ''; }, 3500);
+}
+</script>
+</body>
+</html>
